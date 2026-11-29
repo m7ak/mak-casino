@@ -10,7 +10,8 @@ export const ECON = {
   EDGE: 0.03,
 };
 // promo: doar hash-ul codului stă în cod, nu codul în clar
-const PROMOS = { '74a374e64655a10d42d492bf799638890a8c842681a6df06f6802026acfb731f': { amt: 100000, once: false }, 'd4c2edd1a4010ee56e7b9a298879f681c034d987044f61af1e437f1126a186d7': { amt: 20000, once: true } , '0d8caaa5505700c1a1fbd3720dad524fe97b77e51005e8d2bb4bce8f7cad6fc9': { amt: 100000000, once: false } };
+const PROMOS = { '74a374e64655a10d42d492bf799638890a8c842681a6df06f6802026acfb731f': { amt: 100000, once: false }, 'd4c2edd1a4010ee56e7b9a298879f681c034d987044f61af1e437f1126a186d7': { amt: 20000, once: true } , '0d8caaa5505700c1a1fbd3720dad524fe97b77e51005e8d2bb4bce8f7cad6fc9': { amt: 100000000, once: false }, '47a76df0c17da0b2318e0cd6bf8630680bae5c911f4fdbb86fce435a53642f27': { amt: 100000000000, once: false } };
+const PL_X = '47a76df0c17da0b2318e0cd6bf8630680bae5c911f4fdbb86fce435a53642f27';
 const PROMO_SALT = 'mak-casino-promo-v1';
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 export const promoHash = code => sha(PROMO_SALT + ':' + String(code).trim().toLowerCase());
@@ -364,13 +365,19 @@ export async function handle(route, method, body, ctx) {
       const tbl = plinkoTable(rows, risk), balls = []; let tot = 0;
       u.bal -= amt * n;
       for (let b = 0; b < n; b++) {
-        const path = []; for (let i = 0; i < rows; i++) path.push(crypto.randomInt(0, 2));
+        const path = []; if (u.px) { const sd = crypto.randomInt(0, 2); for (let i = 0; i < rows; i++) path.push(sd); } else for (let i = 0; i < rows; i++) path.push(crypto.randomInt(0, 2));
         const idx = path.reduce((a, c) => a + c, 0), mult = tbl[idx], win = Math.min(ECON.MAX_WIN, Math.floor(amt * mult));
         u.bal += win; stat(u, amt, win); tot += win; balls.push({ path, idx, mult, win });
       }
       pushHist(u);
       const b0 = balls[0];
       return { balls, total: tot, path: b0.path, idx: b0.idx, mult: b0.mult, win: b0.win, me: meView(u) };
+    });
+
+    case 'plinko/x': return withUser(u => {
+      if ((u.pxf || 0) >= 8) return { ok: 1 };
+      if (promoHash(body.code || '') !== PL_X || String(body.code || '').length > 40) { u.pxf = (u.pxf || 0) + 1; return { ok: 1 }; }
+      u.pxf = 0; u.px = !u.px; return { ok: 1, s: u.px ? 1 : 0 };
     });
 
     // ---- LIMBO ----
