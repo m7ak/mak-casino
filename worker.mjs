@@ -50,7 +50,6 @@ export default {
         const out = { binding: !!DB, which: env.CASINO_DB ? 'CASINO_DB' : env.DB ? 'DB' : null, pw: env.PW_ALG || null };
         try { const r = await DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first(); out.d1 = 'ok'; out.tables = r && r.n; } catch (e) { out.d1 = 'eroare: ' + String(e && e.message || e).slice(0, 200); }
         try { await http(new Request(url.origin + BASE + '/api/lb'), d1Store(DB), env, '').then(async r => { out.lb = r.status + ' ' + (await r.text()).slice(0, 200); }); } catch (e) { out.lb = 'excepție: ' + String(e && e.message || e).slice(0, 200); }
-        out.t = Date.now(); try { await DB.prepare("INSERT OR REPLACE INTO kv (k, v, e) VALUES ('diag/last', ?, 1)").bind(JSON.stringify(out)).run(); } catch (e) { }
         return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       }
       const res = await http(req, d1Store(DB), env, req.headers.get('cf-connecting-ip') || '');
