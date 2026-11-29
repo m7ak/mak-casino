@@ -46,6 +46,12 @@ export default {
     if (p.startsWith(BASE + '/api/')) {
       const DB = env.CASINO_DB || env.DB;
       if (!DB) return new Response(JSON.stringify({ err: 'Baza de date D1 nu e legată (binding CASINO_DB)' }), { status: 500, headers: { 'content-type': 'application/json' } });
+      if (p === BASE + '/api/health') {           // diagnostic simplu, mereu 200
+        const out = { binding: !!DB, which: env.CASINO_DB ? 'CASINO_DB' : env.DB ? 'DB' : null, pw: env.PW_ALG || null };
+        try { const r = await DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first(); out.d1 = 'ok'; out.tables = r && r.n; } catch (e) { out.d1 = 'eroare: ' + String(e && e.message || e).slice(0, 200); }
+        try { await http(new Request(url.origin + BASE + '/api/lb'), d1Store(DB), env, '').then(async r => { out.lb = r.status + ' ' + (await r.text()).slice(0, 200); }); } catch (e) { out.lb = 'excepție: ' + String(e && e.message || e).slice(0, 200); }
+        return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+      }
       const res = await http(req, d1Store(DB), env, req.headers.get('cf-connecting-ip') || '');
       for (const [k, v] of Object.entries(SEC)) res.headers.set(k, v);
       return res;
