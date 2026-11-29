@@ -5,7 +5,7 @@ import { Buffer } from 'node:buffer';
 
 export const ECON = {
   START: 100000, DAILY: 100000, DAILY_MS: 24 * 3600 * 1000,
-  SOLO_MIN: 10, SOLO_MAX: 1e12, MAX_WIN: 1e14,          // poți paria oricât ai în cont
+  SOLO_MIN: 10, SOLO_MAX: 1e20, MAX_WIN: 1e21,          // poți paria oricât ai în cont
   TABLE_DAY_CAP: 500000000,          // profit maxim / zi din mesele multiplayer „vs casă” (anti-trișat)
   EDGE: 0.03,
 };
@@ -180,10 +180,11 @@ function gameView(g, reveal) {
   return null;
 }
 const GNAME = { crash: 'Crash', mines: 'Mines', chicken: 'Chicken Cross' };
+const betErr = (v, per) => { const n = Number(v); return new E(Number.isFinite(n) && n > ECON.SOLO_MAX ? `Miza maximă e $${ECON.SOLO_MAX.toLocaleString('en-US')}${per ? ' pe bilă' : ''}` : `Miza minimă e $${ECON.SOLO_MIN}${per ? ' pe bilă' : ''}`); };
 const gameBusy = g => `Ai un joc ${GNAME[g.t] || g.t} neterminat. Termină-l întâi.`;
 function checkBet(u, amt, maxMult) {
   const a = int(amt, ECON.SOLO_MIN, ECON.SOLO_MAX);
-  if (a == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN}`);
+  if (a == null) throw betErr(amt);
   if (u.bal < a) throw new E(u.esc ? 'Fonduri insuficiente' : 'Fonduri insuficiente');
   return a;
 }
@@ -381,7 +382,7 @@ export async function handle(route, method, body, ctx) {
       const rows = int(body.rows, 8, 16); if (!PL_ROWS.includes(rows)) throw new E('Rânduri invalide');
       const risk = String(body.risk); if (!PL_RISK.includes(risk)) throw new E('Risc invalid');
       const n = int(body.n ?? 1, 1, 100); if (n == null) throw new E('Bile: între 1 și 100');
-      const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN} pe bilă`);
+      const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw betErr(body.amt, 1);
       if (amt * n > u.bal) throw new E(u.esc ? 'Fonduri insuficiente' : 'Fonduri insuficiente pentru ' + n + ' bile');
       const tbl = plinkoTable(rows, risk), balls = []; let tot = 0;
       u.bal -= amt * n;
@@ -406,7 +407,7 @@ export async function handle(route, method, body, ctx) {
       const target = Math.floor(Number(body.target) * 100) / 100;
       if (!(target >= 1.01 && target <= 1000000)) throw new E('Multiplicator țintă între 1.01× și 1,000,000×');
       const n = int(body.n ?? 1, 1, 100); if (n == null) throw new E('Pariuri: între 1 și 100');
-      const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN}`);
+      const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw betErr(body.amt, 1);
       if (amt * n > u.bal) throw new E(u.esc ? 'Fonduri insuficiente' : 'Fonduri insuficiente');
       const res = []; let tot = 0;
       for (let b = 0; b < n; b++) {

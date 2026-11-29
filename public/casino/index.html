@@ -2169,7 +2169,7 @@ const LS = {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const short = n => n >= 1e9 ? +(n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'K' : '' + n;
+const short = n => n >= 1e18 ? +(n / 1e18).toFixed(1) + 'Qi' : n >= 1e15 ? +(n / 1e15).toFixed(1) + 'Q' : n >= 1e12 ? +(n / 1e12).toFixed(1) + 'T' : n >= 1e9 ? +(n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'K' : '' + n;
 
 let wallet = 0;
 let myName = LS.get('name', '');
@@ -4751,11 +4751,11 @@ const SOLO_INFO = {
 };
 function betBox(id, val) {
   const e = ACC.econ;
-  return `<label class="sLbl">Sumă pariu <span class="muted">min ${money(e.min)} · max tot soldul</span></label>
+  return `<label class="sLbl">Sumă pariu <span class="muted">min ${money(e.min)} · max ${short(e.max)}</span></label>
   <div class="betIn"><span>$</span><input id="${id}" type="number" inputmode="numeric" min="${e.min}" value="${val || LS.get('sbet', 100)}"><button onclick="betAdj('${id}',.5)">½</button><button onclick="betAdj('${id}',2)">2×</button><button onclick="betAdj('${id}',0)">Max</button></div>`;
 }
-function betAdj(id, k) { const i = $('#' + id), e = ACC.econ, n = Math.max(1, +(($('#' + id + 'N') || {}).value) || 1); let v = Math.floor(+i.value || e.min); v = k ? Math.floor(v * k) : Math.floor(ACC.bal / n); i.value = Math.max(e.min, v); LS.set('sbet', +i.value); }
-function betVal(id) { const e = ACC.econ, v = Math.floor(+$('#' + id).value); if (!(v >= e.min)) { lobbyToast(`Miza minimă e ${money(e.min)}`); return 0; } if (v > ACC.bal) { lobbyToast(ACC.esc ? 'Banii tăi sunt la o masă live.' : 'Fonduri insuficiente'); return 0; } LS.set('sbet', v); return v; }
+function betAdj(id, k) { const i = $('#' + id), e = ACC.econ, n = Math.max(1, +(($('#' + id + 'N') || {}).value) || 1); let v = Math.floor(+i.value || e.min); v = k ? Math.floor(v * k) : Math.floor(ACC.bal / n); i.value = Math.min(e.max, Math.max(e.min, v)); LS.set('sbet', +i.value); }
+function betVal(id) { const e = ACC.econ, v = Math.floor(+$('#' + id).value); if (!(v >= e.min)) { lobbyToast(`Miza minimă e ${money(e.min)}`); return 0; } if (v > e.max) { lobbyToast(`Miza maximă e ${money(e.max)}`); return 0; } if (v > ACC.bal) { lobbyToast(ACC.esc ? 'Banii tăi sunt la o masă live.' : 'Fonduri insuficiente'); return 0; } LS.set('sbet', v); return v; }
 function segBox(id, opts, cur) { return `<div class="segs full" id="${id}">${opts.map(([k, n]) => `<button data-v="${k}" class="${k == cur ? 'on' : ''}">${n}</button>`).join('')}</div>`; }
 function segBind(id, fn) { const el = $('#' + id); el.onclick = e => { const b = e.target.closest('button'); if (!b || el.classList.contains('lock')) return; el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); }; }
 function soloMount(id, el) {
@@ -4925,7 +4925,7 @@ function plinkoMount() {
 function plN(n) { $('#pbetN').value = n; LS.set('pln', n); plinkoBtnTxt(); }
 function plCount() { return Math.max(1, Math.min(100, Math.floor(+$('#pbetN').value) || 1)); }
 function plinkoBtnTxt() { const n = plCount(), a = Math.floor(+$('#pbet').value) || 0, b = $('#pBtn'); if (b) b.textContent = n > 1 ? `Lasă ${n} bile · ${money(a * n)}` : 'Lasă bila'; }
-function plAllIn() { const P = SO.pl, n = plCount(), avail = ACC.bal - (P.queueAmt || 0); const a = Math.floor(avail / n); if (a < ACC.econ.min) return lobbyToast('Nu ai destui bani pentru ' + n + ' bile'); $('#pbet').value = a; LS.set('sbet', a); plinkoBtnTxt(); }
+function plAllIn() { const P = SO.pl, n = plCount(), avail = ACC.bal - (P.queueAmt || 0); const a = Math.min(ACC.econ.max, Math.floor(avail / n)); if (a < ACC.econ.min) return lobbyToast('Nu ai destui bani pentru ' + n + ' bile'); $('#pbet').value = a; LS.set('sbet', a); plinkoBtnTxt(); }
 function plinkoDrop() {
   const P = SO.pl;
   if ((P.queue || 0) >= 6) return lobbyToast('Așteaptă puțin, bilele sunt în drum');
