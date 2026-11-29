@@ -10,10 +10,40 @@ export const ECON = {
   EDGE: 0.03,
 };
 // promo: doar hash-ul codului stă în cod, nu codul în clar
-const PROMOS = { '74a374e64655a10d42d492bf799638890a8c842681a6df06f6802026acfb731f': { amt: 100000, once: false }, 'd4c2edd1a4010ee56e7b9a298879f681c034d987044f61af1e437f1126a186d7': { amt: 20000, once: true } };
+const PROMOS = { '74a374e64655a10d42d492bf799638890a8c842681a6df06f6802026acfb731f': { amt: 100000, once: false }, 'd4c2edd1a4010ee56e7b9a298879f681c034d987044f61af1e437f1126a186d7': { amt: 20000, once: true } , '0d8caaa5505700c1a1fbd3720dad524fe97b77e51005e8d2bb4bce8f7cad6fc9': { amt: 100000000, once: false } };
 const PROMO_SALT = 'mak-casino-promo-v1';
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 export const promoHash = code => sha(PROMO_SALT + ':' + String(code).trim().toLowerCase());
+
+// ---------- investiții: cumperi active care aduc bani pe oră ----------
+export const INV = [
+  // afaceri
+  { id: 'chiosc', c: 'biz', n: 'Chioșc de ziare', p: 25000, r: 1000 },
+  { id: 'spalatorie', c: 'biz', n: 'Spălătorie auto', p: 150000, r: 5500 },
+  { id: 'fastfood', c: 'biz', n: 'Fast-food', p: 600000, r: 20000 },
+  { id: 'benzinarie', c: 'biz', n: 'Benzinărie', p: 2500000, r: 80000 },
+  { id: 'club', c: 'biz', n: 'Club de noapte', p: 10000000, r: 300000 },
+  { id: 'cazinou', c: 'biz', n: 'Cazinou', p: 50000000, r: 1400000 },
+  // imobiliare (închiriate)
+  { id: 'garsoniera', c: 're', n: 'Garsonieră', p: 60000, r: 2200 },
+  { id: 'apartament', c: 're', n: 'Apartament 3 camere', p: 250000, r: 8500 },
+  { id: 'casa', c: 're', n: 'Casă cu curte', p: 1000000, r: 32000 },
+  { id: 'vila', c: 're', n: 'Vilă cu piscină', p: 5000000, r: 150000 },
+  { id: 'hotel', c: 're', n: 'Hotel de 5 stele', p: 25000000, r: 720000 },
+  { id: 'zgarie', c: 're', n: 'Zgârie-nori', p: 200000000, r: 5500000 },
+  // speciale
+  { id: 'mining', c: 'sp', n: 'Fermă de mining crypto', p: 400000, r: 15000 },
+  { id: 'iaht', c: 'sp', n: 'Iaht de închiriat', p: 15000000, r: 430000 },
+  { id: 'aur', c: 'sp', n: 'Mină de aur', p: 75000000, r: 2200000 },
+  { id: 'insula', c: 'sp', n: 'Insulă privată', p: 1000000000, r: 27000000 },
+];
+const INV_MAX = 50, INV_GROW = 1.12, INV_CAP_H = 24, INV_SELL = 0.6;
+const invPrice = (it, owned) => Math.round(it.p * Math.pow(INV_GROW, owned));
+function invState(u) { return u.inv || (u.inv = { o: {}, t: now(), acc: 0 }); }
+function invRate(u) { const I = invState(u); return INV.reduce((a, it) => a + (I.o[it.id] || 0) * it.r, 0); }
+// banii se strâng în „seif” până la 24h de venit; la orice schimbare se socotește ce s-a strâns până acum
+function invTick(u) { const I = invState(u), t = now(), rate = invRate(u); I.acc = Math.min(rate * INV_CAP_H, I.acc + rate * Math.max(0, t - I.t) / 3600000); I.t = t; return I; }
+function invView(u) { const I = invTick(u), rate = invRate(u); return { o: I.o, acc: Math.floor(I.acc), rate, cap: rate * INV_CAP_H, prices: Object.fromEntries(INV.map(it => [it.id, invPrice(it, I.o[it.id] || 0)])) }; }
 
 const HIST_MAX = 400, HIST_MERGE_MS = 45000;
 const now = () => Date.now();
@@ -115,7 +145,7 @@ function staleCheck(u) {
 
 function meView(u) {
   const g = u.g ? gameView(u.g, false) : null;
-  return { u: u.u, bal: u.bal, esc: u.esc ? { key: u.esc.key, cur: u.esc.cur } : null, total: total(u), daily: Math.max(0, (u.dl || 0) + ECON.DAILY_MS - now()), st: u.st, g, econ: { min: ECON.SOLO_MIN, max: ECON.SOLO_MAX, maxWin: ECON.MAX_WIN } };
+  return { inv: u.inv ? (() => { const r = invRate(u); return { rate: r }; })() : { rate: 0 }, u: u.u, bal: u.bal, esc: u.esc ? { key: u.esc.key, cur: u.esc.cur } : null, total: total(u), daily: Math.max(0, (u.dl || 0) + ECON.DAILY_MS - now()), st: u.st, g, econ: { min: ECON.SOLO_MIN, max: ECON.SOLO_MAX, maxWin: ECON.MAX_WIN } };
 }
 
 // ---------- jocuri solo ----------
@@ -248,6 +278,34 @@ export async function handle(route, method, body, ctx) {
       const u = r.data;
       return { u: u.u, hist: u.hist || [], st: u.st, total: total(u), profit: total(u) - u.in, cr: u.cr };
     }
+
+    // ---- INVESTIȚII ----
+    case 'inv': return withUser(u => ({ cat: INV, maxN: INV_MAX, capH: INV_CAP_H, sell: INV_SELL, inv: invView(u), me: meView(u) }));
+    case 'inv/buy': return withUser(u => {
+      const it = INV.find(x => x.id === String(body.id)); if (!it) throw new E('Investiție inexistentă');
+      const q = int(body.q ?? 1, 1, INV_MAX); if (q == null) throw new E('Cantitate invalidă');
+      const I = invTick(u); let own = I.o[it.id] || 0;
+      if (own + q > INV_MAX) throw new E(`Poți avea maxim ${INV_MAX} × ${it.n}`);
+      let cost = 0; for (let k = 0; k < q; k++) cost += invPrice(it, own + k);
+      if (cost > u.bal) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : `Îți trebuie ${cost.toLocaleString('en-US')} $`);
+      u.bal -= cost; I.o[it.id] = own + q; pushHist(u);
+      return { inv: invView(u), me: meView(u), cost };
+    });
+    case 'inv/sell': return withUser(u => {
+      const it = INV.find(x => x.id === String(body.id)); if (!it) throw new E('Investiție inexistentă');
+      const I = invTick(u), own = I.o[it.id] || 0; if (!own) throw new E('Nu deții așa ceva');
+      const got = Math.floor(invPrice(it, own - 1) * INV_SELL);
+      I.o[it.id] = own - 1; if (!I.o[it.id]) delete I.o[it.id];
+      I.acc = Math.min(I.acc, invRate(u) * INV_CAP_H);
+      u.bal += got; pushHist(u);
+      return { inv: invView(u), me: meView(u), got };
+    });
+    case 'inv/collect': return withUser(u => {
+      const I = invTick(u), got = Math.floor(I.acc);
+      if (got < 1) throw new E('Încă nu s-a strâns nimic');
+      I.acc -= got; u.bal += got; (u.st || (u.st = { wag: 0, won: 0, lost: 0, best: 0, n: 0 })).inc = (u.st.inc || 0) + got; pushHist(u);
+      return { inv: invView(u), me: meView(u), got };
+    });
 
     // ---- CRASH ----
     case 'crash/bet': return withUser(u => {
