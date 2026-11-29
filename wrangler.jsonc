@@ -20,5 +20,6 @@
     // Planul Free de Workers are 10 ms CPU / cerere: parolele folosesc PBKDF2 (rapid). Pe planul Paid poți pune "scrypt".
     "PW_ALG": "pbkdf2-20000"
   },
-  "workers_dev": false
+  "workers_dev": false,
+  "observability": { "enabled": true }
 }

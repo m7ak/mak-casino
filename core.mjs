@@ -391,6 +391,6 @@ export async function http(req, S, env, ip) {
   } catch (e) {
     const code = e instanceof E ? e.code : 500;
     if (!(e instanceof E)) console.error(e);
-    return new Response(JSON.stringify({ err: e instanceof E ? e.message : 'Eroare de server' }), { status: code, headers: hdr });
+    return new Response(JSON.stringify({ err: e instanceof E ? e.message : 'Eroare de server: ' + String(e && e.message || e).slice(0, 160) }), { status: code, headers: hdr });
   }
 }

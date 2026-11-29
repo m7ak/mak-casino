@@ -12,10 +12,9 @@ const SEC = {
 };
 
 // ---- stocare în D1 (SQLite), cu aceeași semantică „etag” ca Netlify Blobs: scrieri condiționate, fără curse ----
-let ready = null;
+let tableOk = false;   // tabelul se creează o dată per instanță, dar fiecare cerere își face propriile operații pe D1
 function d1Store(db) {
-  if (!ready) ready = db.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, e INTEGER NOT NULL)').run().catch(e => { ready = null; throw e; });
-  const go = async () => { await ready; };
+  const go = async () => { if (tableOk) return; await db.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, e INTEGER NOT NULL)').run(); tableOk = true; };
   return {
     async getJ(k) { await go(); const r = await db.prepare('SELECT v, e FROM kv WHERE k = ?').bind(k).first(); return r ? { data: JSON.parse(r.v), etag: String(r.e) } : null; },
     async setJ(k, data, o = {}) {
