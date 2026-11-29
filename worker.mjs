@@ -44,8 +44,9 @@ export default {
     if (p === BASE) return Response.redirect(url.origin + BASE + '/' + url.search, 301);
     if (!p.startsWith(BASE + '/')) return fetch(req);                     // restul site-ului mihai.lol rămâne neatins
     if (p.startsWith(BASE + '/api/')) {
-      if (!env.DB) return new Response(JSON.stringify({ err: 'Baza de date D1 nu e legată (binding DB)' }), { status: 500, headers: { 'content-type': 'application/json' } });
-      const res = await http(req, d1Store(env.DB), env, req.headers.get('cf-connecting-ip') || '');
+      const DB = env.CASINO_DB || env.DB;
+      if (!DB) return new Response(JSON.stringify({ err: 'Baza de date D1 nu e legată (binding CASINO_DB)' }), { status: 500, headers: { 'content-type': 'application/json' } });
+      const res = await http(req, d1Store(DB), env, req.headers.get('cf-connecting-ip') || '');
       for (const [k, v] of Object.entries(SEC)) res.headers.set(k, v);
       return res;
     }
