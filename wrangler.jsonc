@@ -14,7 +14,7 @@
     "html_handling": "auto-trailing-slash"
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "mak-casino", "database_id": "af660969-b0c3-4ef7-bbf6-6c63ccd3da42" }
+    { "binding": "DB", "database_name": "mak-casino" }
   ],
   "vars": {
     // Planul Free de Workers are 10 ms CPU / cerere: parolele folosesc PBKDF2 (rapid). Pe planul Paid poți pune "scrypt".
