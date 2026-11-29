@@ -1,0 +1,24 @@
+{
+  // Mak Casino pe mihai.lol/casino
+  "name": "mak-casino",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-08-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    { "pattern": "mihai.lol/casino*", "zone_name": "mihai.lol" }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "mak-casino", "database_id": "af660969-b0c3-4ef7-bbf6-6c63ccd3da42" }
+  ],
+  "vars": {
+    // Planul Free de Workers are 10 ms CPU / cerere: parolele folosesc PBKDF2 (rapid). Pe planul Paid poți pune "scrypt".
+    "PW_ALG": "pbkdf2-20000"
+  },
+  "workers_dev": false
+}

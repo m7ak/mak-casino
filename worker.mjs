@@ -1,0 +1,58 @@
+// Mak Casino pe Cloudflare Workers: servește mihai.lol/casino (pagina) + mihai.lol/casino/api/* (serverul)
+import { http } from './core.mjs';
+
+const BASE = '/casino';
+const SEC = {
+  'x-frame-options': 'DENY',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), geolocation=(), microphone=(self)',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com https://cdn.jsdelivr.net blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+};
+
+// ---- stocare în D1 (SQLite), cu aceeași semantică „etag” ca Netlify Blobs: scrieri condiționate, fără curse ----
+let ready = null;
+function d1Store(db) {
+  if (!ready) ready = db.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, e INTEGER NOT NULL)').run().catch(e => { ready = null; throw e; });
+  const go = async () => { await ready; };
+  return {
+    async getJ(k) { await go(); const r = await db.prepare('SELECT v, e FROM kv WHERE k = ?').bind(k).first(); return r ? { data: JSON.parse(r.v), etag: String(r.e) } : null; },
+    async setJ(k, data, o = {}) {
+      await go(); const v = JSON.stringify(data);
+      let r;
+      if (o.etag) r = await db.prepare('UPDATE kv SET v = ?, e = e + 1 WHERE k = ? AND e = ?').bind(v, k, +o.etag).run();
+      else if (o.isNew) r = await db.prepare('INSERT INTO kv (k, v, e) VALUES (?, ?, 1) ON CONFLICT(k) DO NOTHING').bind(k, v).run();
+      else r = await db.prepare('INSERT INTO kv (k, v, e) VALUES (?, ?, 1) ON CONFLICT(k) DO UPDATE SET v = excluded.v, e = kv.e + 1').bind(k, v).run();
+      return (r.meta && r.meta.changes) === 1;
+    },
+    async list(p) { await go(); const r = await db.prepare('SELECT k FROM kv WHERE substr(k, 1, ?) = ? LIMIT 2000').bind(p.length, p).all(); return r.results.map(x => x.k); },
+    // clasamentul calculat direct în SQL (rapid și ieftin la CPU)
+    async lbRows() {
+      await go();
+      const r = await db.prepare(`SELECT json_extract(v,'$.u') AS u, json_extract(v,'$.bal') AS bal, json_extract(v,'$.esc.cur') AS esc, json_extract(v,'$.in') AS i,
+        json_extract(v,'$.st.wag') AS wag, json_extract(v,'$.st.won') AS won, json_extract(v,'$.st.lost') AS lost, json_extract(v,'$.st.best') AS best, json_extract(v,'$.st.n') AS n, json_extract(v,'$.sp') AS sp
+        FROM kv WHERE substr(k, 1, 2) = 'u/' LIMIT 1000`).all();
+      return r.results.map(x => { const total = (x.bal || 0) + (x.esc || 0); return { u: x.u, total, profit: total - (x.i || 0), wag: x.wag || 0, won: x.won || 0, lost: x.lost || 0, best: x.best || 0, n: x.n || 0, sp: x.sp ? JSON.parse(x.sp) : [total] }; });
+    },
+  };
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    const p = url.pathname;
+    if (p === BASE) return Response.redirect(url.origin + BASE + '/' + url.search, 301);
+    if (!p.startsWith(BASE + '/')) return fetch(req);                     // restul site-ului mihai.lol rămâne neatins
+    if (p.startsWith(BASE + '/api/')) {
+      if (!env.DB) return new Response(JSON.stringify({ err: 'Baza de date D1 nu e legată (binding DB)' }), { status: 500, headers: { 'content-type': 'application/json' } });
+      const res = await http(req, d1Store(env.DB), env, req.headers.get('cf-connecting-ip') || '');
+      for (const [k, v] of Object.entries(SEC)) res.headers.set(k, v);
+      return res;
+    }
+    const a = await env.ASSETS.fetch(req);
+    const res = new Response(a.body, a);
+    for (const [k, v] of Object.entries(SEC)) res.headers.set(k, v);
+    return res;
+  },
+};
