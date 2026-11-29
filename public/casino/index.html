@@ -5658,7 +5658,7 @@ function poolGame(G, me, mode) {
     <div class="plStage"><div class="plTbl" id="plTbl"><canvas id="plCv"></canvas><div class="plBan" id="plBan"></div><div class="plOv" id="plOv" hidden></div></div>
       <div class="plPow" id="plPow" title="Trage în jos și dă drumul"><div class="plPowT"><i id="plPowF"></i></div><small>PUTERE</small></div></div>
     <div class="plRack" id="plRack"></div>
-    <div class="plFoot"><span><kbd>Mouse</kbd> ține cursorul pe partea tacului · mai departe = mai precis</span><span><kbd>Shift</kbd> foarte fin</span><span><kbd>Click + trage înapoi</kbd> putere, dai drumul = lovești</span><span><kbd>← →</kbd> fin</span><span><kbd>Bilă în mână</kbd> trage bila albă</span><button class="btnG sm" onclick="poolLeave()">Ieși din joc</button></div>
+    <div class="plFoot"><span><kbd>Mouse</kbd> cursorul = capătul liniei albe · mai departe = mai precis</span><span><kbd>Shift</kbd> foarte fin</span><span><kbd>Click + trage înapoi</kbd> putere, dai drumul = lovești</span><span><kbd>← →</kbd> fin</span><span><kbd>Bilă în mână</kbd> trage bila albă</span><button class="btnG sm" onclick="poolLeave()">Ieși din joc</button></div>
   </div>`;
   const cv = $('#plCv'); PO.cv = cv; PO.x = cv.getContext('2d');
   PO.ro = new ResizeObserver(() => { const w = $('#plTbl') && $('#plTbl').clientWidth; if (w !== PO.rw) { PO.rw = w; poolResize(); } }); PO.ro.observe($('#plTbl')); poolResize(); window.addEventListener('resize', poolResize);
@@ -5699,7 +5699,7 @@ function poolDown(e) {
   try { PO.cv.setPointerCapture(e.pointerId); } catch (x) { }
   if (G.bih && (x - c.x) ** 2 + (y - c.y) ** 2 < (PL8.R * 2.6) ** 2) { PO.drag = { k: 'cue', ox: c.x - x, oy: c.y - y }; return; }
   if (e.pointerType === 'mouse') PO.drag = { k: 'pull', x0: x, y0: y };
-  else { PO.drag = { k: 'aim' }; PO.lpt = [x, y]; if ((x - c.x) ** 2 + (y - c.y) ** 2 > 18 * 18) { PO.aim = Math.atan2(c.y - y, c.x - x); PO.dirty = true; sendAim(); } }
+  else { PO.drag = { k: 'aim' }; PO.lpt = [x, y]; if ((x - c.x) ** 2 + (y - c.y) ** 2 > 18 * 18) { PO.aim = Math.atan2(y - c.y, x - c.x); PO.dirty = true; sendAim(); } }
 }
 function poolMove(e) {
   if (!PO.on || !PO.cv || !PO.cv.isConnected) return;
@@ -5718,13 +5718,13 @@ function poolMove(e) {
     PO.pw = Math.max(0, Math.min(1, back / 260)); PO.dirty = true; sendAim(); return;
   }
   if (PO.drag && PO.drag.k === 'aim' || e.pointerType === 'mouse') {
-    // ții cursorul pe partea tacului: tacul stă între cursor și bila albă (cu cât ești mai departe, cu atât e mai precis)
+    // cursorul e capătul liniei albe: bila albă pleacă spre cursor (cu cât ești mai departe, cu atât e mai precis)
     const lp = PO.lpt; PO.lpt = [x, y];
     const rx = x - c.x, ry = y - c.y, r2 = rx * rx + ry * ry; if (r2 < 18 * 18) return;
     if (e.shiftKey && lp) { // Shift = reglaj foarte fin, relativ
       const ox = lp[0] - c.x, oy = lp[1] - c.y; let d = Math.atan2(ry, rx) - Math.atan2(oy, ox); d = Math.atan2(Math.sin(d), Math.cos(d));
       PO.aim += d * .12;
-    } else PO.aim = Math.atan2(-ry, -rx);
+    } else PO.aim = Math.atan2(ry, rx);
     PO.dirty = true; sendAim();
   } else PO.lpt = [x, y];
 }
