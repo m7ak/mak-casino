@@ -5576,7 +5576,7 @@ function poolUnmount() {
   try { if (PO.conn && PO.conn.open) PO.conn.send({ t: 'bye' }); } catch (e) { }
   PO.on = false; cancelAnimationFrame(PO.raf); clearTimeout(PO.botT);
   try { PO.ro && PO.ro.disconnect(); } catch (e) { }
-  window.removeEventListener('keydown', poolKey); window.removeEventListener('resize', poolResize);
+  window.removeEventListener('keydown', poolKey); window.removeEventListener('pointermove', poolMove); try { $('#view').removeEventListener('pointerdown', poolVDown); } catch (x) { } window.removeEventListener('pointerup', poolUp); window.removeEventListener('pointercancel', poolUp); window.removeEventListener('resize', poolResize);
   try { PO.peer && PO.peer.destroy(); } catch (e) { }
   PO.peer = null; PO.conn = null;
 }
@@ -5658,11 +5658,11 @@ function poolGame(G, me, mode) {
     <div class="plStage"><div class="plTbl" id="plTbl"><canvas id="plCv"></canvas><div class="plBan" id="plBan"></div><div class="plOv" id="plOv" hidden></div></div>
       <div class="plPow" id="plPow" title="Trage în jos și dă drumul"><div class="plPowT"><i id="plPowF"></i></div><small>PUTERE</small></div></div>
     <div class="plRack" id="plRack"></div>
-    <div class="plFoot"><span><kbd>Mouse</kbd> țintești · <kbd>Shift</kbd> foarte fin</span><span class="plSens">Sensibilitate <input type="range" min="0.2" max="1.5" step="0.05" value="${LS.get('plSens', 1)}" oninput="LS.set('plSens', +this.value)"></span><span><kbd>Click + trage înapoi</kbd> putere, dai drumul = lovești</span><span><kbd>← →</kbd> fin</span><span><kbd>Bilă în mână</kbd> trage bila albă</span><button class="btnG sm" onclick="poolLeave()">Ieși din joc</button></div>
+    <div class="plFoot"><span><kbd>Mouse</kbd> ține cursorul pe partea tacului · mai departe = mai precis</span><span><kbd>Shift</kbd> foarte fin</span><span><kbd>Click + trage înapoi</kbd> putere, dai drumul = lovești</span><span><kbd>← →</kbd> fin</span><span><kbd>Bilă în mână</kbd> trage bila albă</span><button class="btnG sm" onclick="poolLeave()">Ieși din joc</button></div>
   </div>`;
   const cv = $('#plCv'); PO.cv = cv; PO.x = cv.getContext('2d');
   PO.ro = new ResizeObserver(() => { const w = $('#plTbl') && $('#plTbl').clientWidth; if (w !== PO.rw) { PO.rw = w; poolResize(); } }); PO.ro.observe($('#plTbl')); poolResize(); window.addEventListener('resize', poolResize);
-  cv.addEventListener('pointerdown', poolDown); cv.addEventListener('pointermove', poolMove); cv.addEventListener('pointerup', poolUp); cv.addEventListener('pointercancel', poolUp);
+  $('#view').removeEventListener('pointerdown', poolVDown); $('#view').addEventListener('pointerdown', poolVDown); window.addEventListener('pointermove', poolMove); window.addEventListener('pointerup', poolUp); window.addEventListener('pointercancel', poolUp);
   cv.addEventListener('wheel', e => { if (!myTurn() || PO.sim) return; e.preventDefault(); PO.aim += Math.sign(e.deltaY) * .0025; PO.dirty = true; sendAim(); }, { passive: false });
   const pw = $('#plPow');
   pw.addEventListener('pointerdown', e => { if (!myTurn() || PO.sim || PO.G.over) return; pw.setPointerCapture(e.pointerId); PO.drag = { k: 'bar', y0: e.clientY, h: pw.querySelector('.plPowT').clientHeight }; });
@@ -5692,16 +5692,18 @@ function poolResize() {
   drawTable(PO.bg.getContext('2d'), PO.s * dpr, 0); PO.spr = {}; PO.dirty = true;
 }
 function toTable(e) { const r = PO.cv.getBoundingClientRect(); return [(e.clientX - r.left) / PO.s - PL8.RAIL, (e.clientY - r.top) / PO.s - PL8.RAIL]; }
+function poolVDown(e) { if (!PO.on || e.button > 0 || e.target.closest('button,input,a,select,.plPow,.plHud,.plRack,.plOv')) return; poolDown(e); }
 function poolDown(e) {
   if (!myTurn() || PO.sim) return;
   const [x, y] = toTable(e), G = PO.G, c = G.balls[0];
-  PO.cv.setPointerCapture(e.pointerId);
+  try { PO.cv.setPointerCapture(e.pointerId); } catch (x) { }
   if (G.bih && (x - c.x) ** 2 + (y - c.y) ** 2 < (PL8.R * 2.6) ** 2) { PO.drag = { k: 'cue', ox: c.x - x, oy: c.y - y }; return; }
   if (e.pointerType === 'mouse') PO.drag = { k: 'pull', x0: x, y0: y };
-  else { PO.drag = { k: 'aim' }; PO.lpt = [x, y]; }
+  else { PO.drag = { k: 'aim' }; PO.lpt = [x, y]; if ((x - c.x) ** 2 + (y - c.y) ** 2 > 18 * 18) { PO.aim = Math.atan2(c.y - y, c.x - x); PO.dirty = true; sendAim(); } }
 }
 function poolMove(e) {
-  if (!PO.on) return;
+  if (!PO.on || !PO.cv || !PO.cv.isConnected) return;
+  if (e.pointerType !== 'mouse' && !PO.drag) return;
   const [x, y] = toTable(e), G = PO.G, c = G.balls[0];
   PO.hover = G.bih && myTurn() && (x - c.x) ** 2 + (y - c.y) ** 2 < (PL8.R * 2.6) ** 2;
   PO.cv.style.cursor = PO.drag && PO.drag.k === 'cue' ? 'grabbing' : PO.hover ? 'grab' : 'crosshair';
@@ -5716,12 +5718,14 @@ function poolMove(e) {
     PO.pw = Math.max(0, Math.min(1, back / 260)); PO.dirty = true; sendAim(); return;
   }
   if (PO.drag && PO.drag.k === 'aim' || e.pointerType === 'mouse') {
-    // țintire relativă: rotația depinde de cât miști, iar lângă bilă e mult mai lentă (precizie)
-    const lp = PO.lpt; PO.lpt = [x, y]; if (!lp) return;
-    const rx = lp[0] - c.x, ry = lp[1] - c.y, dx = x - lp[0], dy = y - lp[1], r2 = rx * rx + ry * ry;
-    const MIN = e.pointerType === 'mouse' ? 420 : 520, gain = (e.shiftKey ? .2 : 1) * (+LS.get('plSens', 1) || 1);
-    const dth = (rx * dy - ry * dx) / Math.max(r2, MIN * MIN) * gain;
-    if (dth) { PO.aim += dth; PO.dirty = true; sendAim(); }
+    // ții cursorul pe partea tacului: tacul stă între cursor și bila albă (cu cât ești mai departe, cu atât e mai precis)
+    const lp = PO.lpt; PO.lpt = [x, y];
+    const rx = x - c.x, ry = y - c.y, r2 = rx * rx + ry * ry; if (r2 < 18 * 18) return;
+    if (e.shiftKey && lp) { // Shift = reglaj foarte fin, relativ
+      const ox = lp[0] - c.x, oy = lp[1] - c.y; let d = Math.atan2(ry, rx) - Math.atan2(oy, ox); d = Math.atan2(Math.sin(d), Math.cos(d));
+      PO.aim += d * .12;
+    } else PO.aim = Math.atan2(-ry, -rx);
+    PO.dirty = true; sendAim();
   } else PO.lpt = [x, y];
 }
 function poolUp() {
