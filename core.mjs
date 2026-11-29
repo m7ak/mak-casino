@@ -140,7 +140,7 @@ function tableCap(u, e, cur, pool) {
   return Math.min(Math.max(0, Math.floor(cur)), e.amt + maxGain);
 }
 function staleCheck(u) {
-  if (u.esc && now() - u.esc.ts > 4 * 60 * 1000) return settleTable(u, u.esc.cur);
+  if (u.esc && now() - u.esc.ts > 2 * 60 * 1000) return settleTable(u, u.esc.cur);
   return null;
 }
 
@@ -184,7 +184,7 @@ const gameBusy = g => `Ai un joc ${GNAME[g.t] || g.t} neterminat. Termină-l în
 function checkBet(u, amt, maxMult) {
   const a = int(amt, ECON.SOLO_MIN, ECON.SOLO_MAX);
   if (a == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN}`);
-  if (u.bal < a) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : 'Fonduri insuficiente');
+  if (u.bal < a) throw new E(u.esc ? 'Fonduri insuficiente' : 'Fonduri insuficiente');
   return a;
 }
 function payWin(u, stake, mult) { const pay = Math.min(ECON.MAX_WIN, Math.floor(stake * mult)); u.bal += pay; stat(u, stake, pay); pushHist(u); return pay; }
@@ -208,7 +208,21 @@ export async function handle(route, method, body, ctx) {
     if (!p) throw new E('Sesiune expirată, intră din nou în cont', 401);
     return p;
   };
-  const withUser = async fn => { const p = await auth(); return tx(S, 'u/' + p.k, async u => { if (u.tv !== p.tv) throw new E('Sesiune expirată', 401); staleCheck(u); if (u.g && u.g.t === 'crash' && route !== 'crash/poll' && route !== 'crash/cash') crashResolve(u, now(), false); const r = await fn(u); return r; }); };
+  // dacă jucătorul nu mai e la masă (client fără _tk = cheia mesei), banii de la masă se întorc automat în sold
+  const withUser = async fn => {
+    const p = await auth(); let pend = null;
+    const out = await tx(S, 'u/' + p.k, async u => {
+      pend = null;
+      if (u.tv !== p.tv) throw new E('Sesiune expirată', 401);
+      let s = staleCheck(u);
+      if (!s && u.esc && !route.startsWith('table/') && String(body._tk || '') !== u.esc.key) s = settleTable(u, u.esc.cur);
+      if (s && s.pvp) pend = [s.key, -s.pay];
+      if (u.g && u.g.t === 'crash' && route !== 'crash/poll' && route !== 'crash/cash') crashResolve(u, now(), false);
+      return fn(u);
+    });
+    if (pend) { try { await poolAdd(S, pend[0], pend[1]); } catch (e) { } }
+    return out;
+  };
 
   switch (route) {
     case 'signup': {
@@ -241,6 +255,12 @@ export async function handle(route, method, body, ctx) {
       return { token: await signToken(S, env, out.d), me: out.me };
     }
     case 'me': return withUser(u => ({ me: meView(u) }));
+    case 'reset': return withUser(u => {
+      if (u.g) { if (u.g.t === 'crash') crashResolve(u, now(), false); u.g = null; }
+      const RB = 10000, prof = total(u) - u.in;
+      u.bal = RB; u.in = RB - prof; u.rs = (u.rs || 0) + 1; pushHist(u);
+      return { me: meView(u) };
+    });
     case 'daily': return withUser(u => {
       if (now() - (u.dl || 0) < ECON.DAILY_MS) throw new E('Bonusul zilnic nu e gata încă');
       u.dl = now(); u.bal += ECON.DAILY; u.in += ECON.DAILY; pushHist(u);
@@ -288,7 +308,7 @@ export async function handle(route, method, body, ctx) {
       const I = invTick(u); let own = I.o[it.id] || 0;
       if (own + q > INV_MAX) throw new E(`Poți avea maxim ${INV_MAX} × ${it.n}`);
       let cost = 0; for (let k = 0; k < q; k++) cost += invPrice(it, own + k);
-      if (cost > u.bal) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : `Îți trebuie ${cost.toLocaleString('en-US')} $`);
+      if (cost > u.bal) throw new E(u.esc ? 'Fonduri insuficiente' : `Îți trebuie ${cost.toLocaleString('en-US')} $`);
       u.bal -= cost; I.o[it.id] = own + q; pushHist(u);
       return { inv: invView(u), me: meView(u), cost };
     });
@@ -361,7 +381,7 @@ export async function handle(route, method, body, ctx) {
       const risk = String(body.risk); if (!PL_RISK.includes(risk)) throw new E('Risc invalid');
       const n = int(body.n ?? 1, 1, 100); if (n == null) throw new E('Bile: între 1 și 100');
       const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN} pe bilă`);
-      if (amt * n > u.bal) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : 'Fonduri insuficiente pentru ' + n + ' bile');
+      if (amt * n > u.bal) throw new E(u.esc ? 'Fonduri insuficiente' : 'Fonduri insuficiente pentru ' + n + ' bile');
       const tbl = plinkoTable(rows, risk), balls = []; let tot = 0;
       u.bal -= amt * n;
       for (let b = 0; b < n; b++) {
@@ -386,7 +406,7 @@ export async function handle(route, method, body, ctx) {
       if (!(target >= 1.01 && target <= 1000000)) throw new E('Multiplicator țintă între 1.01× și 1,000,000×');
       const n = int(body.n ?? 1, 1, 100); if (n == null) throw new E('Pariuri: între 1 și 100');
       const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN}`);
-      if (amt * n > u.bal) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : 'Fonduri insuficiente');
+      if (amt * n > u.bal) throw new E(u.esc ? 'Fonduri insuficiente' : 'Fonduri insuficiente');
       const res = []; let tot = 0;
       for (let b = 0; b < n; b++) {
         u.bal -= amt;
