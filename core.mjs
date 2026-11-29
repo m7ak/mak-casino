@@ -5,8 +5,8 @@ import { Buffer } from 'node:buffer';
 
 export const ECON = {
   START: 100000, DAILY: 100000, DAILY_MS: 24 * 3600 * 1000,
-  SOLO_MIN: 10, SOLO_MAX: 25000, MAX_WIN: 1000000,
-  TABLE_DAY_CAP: 1500000,          // profit maxim / zi din mesele multiplayer „vs casă” (anti-trișat)
+  SOLO_MIN: 10, SOLO_MAX: 1e12, MAX_WIN: 1e14,          // poți paria oricât ai în cont
+  TABLE_DAY_CAP: 500000000,          // profit maxim / zi din mesele multiplayer „vs casă” (anti-trișat)
   EDGE: 0.03,
 };
 // promo: doar hash-ul codului stă în cod, nu codul în clar
@@ -152,7 +152,7 @@ const GNAME = { crash: 'Crash', mines: 'Mines', chicken: 'Chicken Cross' };
 const gameBusy = g => `Ai un joc ${GNAME[g.t] || g.t} neterminat. Termină-l întâi.`;
 function checkBet(u, amt, maxMult) {
   const a = int(amt, ECON.SOLO_MIN, ECON.SOLO_MAX);
-  if (a == null) throw new E(`Miza trebuie să fie între ${ECON.SOLO_MIN} și ${ECON.SOLO_MAX.toLocaleString('ro-RO')}`);
+  if (a == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN}`);
   if (u.bal < a) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : 'Fonduri insuficiente');
   return a;
 }
@@ -300,11 +300,37 @@ export async function handle(route, method, body, ctx) {
     case 'plinko': return withUser(u => {
       const rows = int(body.rows, 8, 16); if (!PL_ROWS.includes(rows)) throw new E('Rânduri invalide');
       const risk = String(body.risk); if (!PL_RISK.includes(risk)) throw new E('Risc invalid');
-      const amt = checkBet(u, body.amt);
-      const path = []; for (let i = 0; i < rows; i++) path.push(crypto.randomInt(0, 2));
-      const idx = path.reduce((a, b) => a + b, 0), mult = plinkoTable(rows, risk)[idx];
-      u.bal -= amt; const pay = payWin(u, amt, mult);
-      return { path, idx, mult, win: pay, me: meView(u) };
+      const n = int(body.n ?? 1, 1, 100); if (n == null) throw new E('Bile: între 1 și 100');
+      const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN} pe bilă`);
+      if (amt * n > u.bal) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : 'Fonduri insuficiente pentru ' + n + ' bile');
+      const tbl = plinkoTable(rows, risk), balls = []; let tot = 0;
+      u.bal -= amt * n;
+      for (let b = 0; b < n; b++) {
+        const path = []; for (let i = 0; i < rows; i++) path.push(crypto.randomInt(0, 2));
+        const idx = path.reduce((a, c) => a + c, 0), mult = tbl[idx], win = Math.min(ECON.MAX_WIN, Math.floor(amt * mult));
+        u.bal += win; stat(u, amt, win); tot += win; balls.push({ path, idx, mult, win });
+      }
+      pushHist(u);
+      const b0 = balls[0];
+      return { balls, total: tot, path: b0.path, idx: b0.idx, mult: b0.mult, win: b0.win, me: meView(u) };
+    });
+
+    // ---- LIMBO ----
+    case 'limbo': return withUser(u => {
+      const target = Math.floor(Number(body.target) * 100) / 100;
+      if (!(target >= 1.01 && target <= 1000000)) throw new E('Multiplicator țintă între 1.01× și 1,000,000×');
+      const n = int(body.n ?? 1, 1, 100); if (n == null) throw new E('Pariuri: între 1 și 100');
+      const amt = int(body.amt, ECON.SOLO_MIN, ECON.SOLO_MAX); if (amt == null) throw new E(`Miza minimă e $${ECON.SOLO_MIN}`);
+      if (amt * n > u.bal) throw new E(u.esc ? 'Banii tăi sunt la o masă. Ieși de la masă întâi.' : 'Fonduri insuficiente');
+      const res = []; let tot = 0;
+      for (let b = 0; b < n; b++) {
+        u.bal -= amt;
+        const r = rnd(), m = Math.min(1000000, Math.max(1, Math.floor(100 * (1 - ECON.EDGE) / (1 - r)) / 100));
+        const win = m >= target ? Math.min(ECON.MAX_WIN, Math.floor(amt * target)) : 0;
+        u.bal += win; stat(u, amt, win); tot += win; res.push({ m, win });
+      }
+      pushHist(u);
+      return { res, total: tot, target, me: meView(u) };
     });
 
     // ---- CHICKEN ----
