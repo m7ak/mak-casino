@@ -255,12 +255,13 @@ export async function handle(route, method, body, ctx) {
       return { token: await signToken(S, env, out.d), me: out.me };
     }
     case 'me': return withUser(u => ({ me: meView(u) }));
-    case 'reset': return withUser(u => {
+    case 'reset': { const out = await withUser(u => {
       if (u.g) { if (u.g.t === 'crash') crashResolve(u, now(), false); u.g = null; }
-      const RB = 10000, prof = total(u) - u.in;
-      u.bal = RB; u.in = RB - prof; u.rs = (u.rs || 0) + 1; pushHist(u);
+      const RB = 10000;
+      u.bal = RB; u.in = RB; u.rs = (u.rs || 0) + 1;
+      u.st = { wag: 0, won: 0, lost: 0, best: 0, n: 0 }; u.hist = []; delete u.sp; pushHist(u);
       return { me: meView(u) };
-    });
+    }); try { await S.setJ('lb/cache', { t: 0 }, {}); } catch (e) { } return out; }
     case 'daily': return withUser(u => {
       if (now() - (u.dl || 0) < ECON.DAILY_MS) throw new E('Bonusul zilnic nu e gata încă');
       u.dl = now(); u.bal += ECON.DAILY; u.in += ECON.DAILY; pushHist(u);

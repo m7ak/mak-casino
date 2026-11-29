@@ -4617,7 +4617,7 @@ function profileHTML() {
     <div class="setRow"><div><b>Sunete</b><small>Efecte sonore în jocuri.</small></div><button class="tgl ${sfx.on ? 'on' : ''}" onclick="sfx.on=!sfx.on;LS.set('sfx',sfx.on);this.classList.toggle('on')"><i></i></button></div>
     <div class="setRow"><div><b>Tabla de șah</b><small>Culorile tablei și setul de piese.</small></div>${chessThemePicker()}</div>
     <div class="setRow"><div><b>Intro la pornire</b><small>Zborul prin cazino când deschizi site-ul.</small></div><button class="tgl ${LS.get('intro', true) ? 'on' : ''}" onclick="LS.set('intro',!LS.get('intro',true));this.classList.toggle('on')"><i></i></button></div>
-    <div class="setRow"><div><b>Resetează banii</b><small>Soldul tău devine $10,000. Afacerile din Investiții rămân ale tale.</small></div><button class="btnG sm rstB" id="rstB" onclick="resetMoney()">Resetează la $10K</button></div>
+    <div class="setRow"><div><b>Resetează banii</b><small>Soldul devine $10,000 și statisticile se șterg (profit, pierderi, cel mai mare câștig, graficul din clasament). Afacerile din Investiții rămân.</small></div><button class="btnG sm rstB" id="rstB" onclick="resetMoney()">Resetează la $10K</button></div>
   </div>
   <div class="pnl stRow">${statCards(ACC.st, ACC)}</div>
   <button class="btnG" onclick="logout()">Ieși din cont</button>`;
