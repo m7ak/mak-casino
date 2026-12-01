@@ -133,10 +133,10 @@ function settleTable(u, cur) {
   u.esc = null; pushHist(u);
   return { pay, key, pvp };
 }
-function tableCap(u, e, cur, pool) {
+function tableCap(u, e, cur, pool, hb) {
   const tp = u.tp && u.tp.d === dayKey() ? u.tp.p : 0;
   let maxGain = Math.max(0, ECON.TABLE_DAY_CAP - tp);
-  if (e.pvp) maxGain = Math.min(maxGain, Math.max(0, pool - e.amt));
+  if (e.pvp && !hb) maxGain = Math.min(maxGain, Math.max(0, pool - e.amt)); // cu roboți la masă, câștigul vine de la casă (plafon zilnic)
   return Math.min(Math.max(0, Math.floor(cur)), e.amt + maxGain);
 }
 function staleCheck(u) {
@@ -465,14 +465,14 @@ export async function handle(route, method, body, ctx) {
     }
     case 'table/sync':
     case 'table/leave': {
-      const key = String(body.key || ''); const cur = int(body.cur, 0, 1e12); if (cur == null) throw new E('Sumă invalidă');
+      const key = String(body.key || ''); const cur = int(body.cur, 0, 1e21); if (cur == null) throw new E('Sumă invalidă'); const hb = !!body.hb;
       let poolSub = null;
       const pool0 = await poolGet(S, key);
       const out = await withUser(u => {
         if (!u.esc || u.esc.key !== key) return { me: meView(u), stale: 1 };
-        const capped = tableCap(u, u.esc, cur, pool0);
+        const capped = tableCap(u, u.esc, cur, pool0, hb);
         if (route === 'table/sync') { u.esc.cur = capped; u.esc.ts = now(); pushHist(u); return { me: meView(u), cur: capped }; }
-        const s = settleTable(u, capped); if (s.pvp) poolSub = -s.pay;
+        const s = settleTable(u, capped); if (s.pvp) poolSub = -Math.min(s.pay, Math.max(0, pool0));
         return { me: meView(u), paid: s.pay };
       });
       if (poolSub) await poolAdd(S, key, poolSub);
