@@ -76,6 +76,7 @@ export default {
     const a = await env.ASSETS.fetch(req);
     const res = new Response(a.body, a);
     for (const [k, v] of Object.entries(SEC)) res.headers.set(k, v);
+    if ((res.headers.get('content-type') || '').includes('text/html')) res.headers.set('cache-control', 'no-cache'); // toți primesc mereu ultima versiune
     return res;
   },
 };

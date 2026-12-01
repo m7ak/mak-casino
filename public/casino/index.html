@@ -5802,7 +5802,8 @@ function poolHost() {
         const players = [{ name: ACC.u, av: myAv() }, { name: String(m.name || 'Prieten').slice(0, 20), av: typeof m.av === 'number' ? Math.max(0, Math.min(11, m.av | 0)) : 0 }];
         const G = PL8.newGame(players, Math.random() < .5 ? 0 : 1); c.send({ t: 'init', G });
         poolGame(G, 0, 'net');
-      } else poolMsg(m);
+      } else if (m.t === 'hi' && PO.on && PO.mode === 'net' && PO.me === 0) { try { c.send({ t: 'init', G: PO.G }); } catch (e) { } } // prietenul n-a primit startul: îl retrimitem
+      else poolMsg(m);
     });
     c.on('close', poolPeerGone);
   });
@@ -5816,7 +5817,8 @@ function poolJoin() {
   const tryConnect = () => {
     if (ok || PO.peer !== p) return; tries++;
     const c = p.connect(POOL_PEER + code, { reliable: true, serialization: 'json' }); PO.conn = c;
-    c.on('open', () => { ok = true; c.send({ t: 'hi', name: ACC.u, av: myAv() }); $('#plRoom') && ($('#plRoom').innerHTML = `<div class="plWait"><span class="muted">Conectat! Pornesc jocul…</span><span class="spin"></span></div>`); });
+    c.on('open', () => { ok = true; c.send({ t: 'hi', name: ACC.u, av: myAv() });
+      let k = 0; const again = setInterval(() => { if (started || PO.peer !== p || ++k > 8) return clearInterval(again); try { c.send({ t: 'hi', name: ACC.u, av: myAv() }); } catch (e) { } }, 3000); $('#plRoom') && ($('#plRoom').innerHTML = `<div class="plWait"><span class="muted">Conectat! Pornesc jocul…</span><span class="spin"></span></div>`); });
     c.on('data', m => {
       if (m.t === 'full') return fail('Camera e deja plină.');
       if (m.t === 'init') { ok = true; started = true; poolGame(m.G, 1, 'net'); }
