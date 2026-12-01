@@ -2396,6 +2396,10 @@ const GAMES = {
   ],
 };
 const PEER_OPTS = { debug: 1, config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }] } };
+// server releu (TURN) pentru prieteni pe date mobile / rețele stricte, dacă e configurat pe server
+function loadTurn() {
+  try { fetch((typeof API_BASE !== 'undefined' ? API_BASE : 'api/') + 'turn', { cache: 'no-store' }).then(r => r.json()).then(j => { if (j && Array.isArray(j.iceServers) && j.iceServers.length) PEER_OPTS.config.iceServers = PEER_OPTS.config.iceServers.slice(0, 2).concat(j.iceServers); }).catch(() => { }); } catch (e) { }
+}
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('jc_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('jc_' + k, JSON.stringify(v)); } catch (e) { } }
@@ -4964,6 +4968,7 @@ async function enterApp(me) {
   go(h && !h.startsWith('lbu:') ? h : 'home');
 }
 async function boot() {
+  loadTurn();
   if (location.protocol === 'file:') { document.body.innerHTML = '<div style="padding:40px;font:16px system-ui;color:#fff">Mak Casino trebuie rulat de pe Netlify (are nevoie de server pentru conturi).</div>'; return; }
   const introP = playIntro();
   let me = null;
@@ -5784,6 +5789,7 @@ function poolHost() {
   p.on('error', e => {
     if (PO.peer !== p) return;
     if (e.type === 'unavailable-id') { try { p.destroy(); } catch (x) { } PO.peer = null; return poolHost(); }
+    if (e.type === 'peer-unavailable') return; // prietenul a renunțat / s-a reconectat, camera rămâne deschisă
     if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') { if (PO.on) return; }
     if (!PO.on && $('#plRoom')) $('#plRoom').innerHTML = `<p class="muted">Nu am putut crea camera (${esc(e.type || 'eroare')}). Încearcă din nou.</p>`;
   });

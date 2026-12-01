@@ -226,6 +226,7 @@ export async function handle(route, method, body, ctx) {
   };
 
   switch (route) {
+    case 'turn': return { iceServers: null };
     case 'signup': {
       const un = String(body.u || '').trim(), pw = String(body.p || '');
       if (!UN_RE.test(un)) throw new E('Username: 3–16 caractere (litere, cifre, _ . -)');

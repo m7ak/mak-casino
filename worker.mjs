@@ -37,6 +37,22 @@ function d1Store(db) {
   };
 }
 
+// credențiale TURN (Cloudflare Realtime) ca să meargă jocurile între prieteni și pe date mobile / rețele stricte
+let TURN_CACHE = null;
+async function turnCreds(env) {
+  const H = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return new Response(JSON.stringify({ iceServers: null }), { headers: H });
+  if (TURN_CACHE && TURN_CACHE.exp > Date.now()) return new Response(TURN_CACHE.body, { headers: H });
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, { method: 'POST', headers: { Authorization: 'Bearer ' + env.TURN_KEY_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }) });
+    if (!r.ok) throw new Error('turn ' + r.status);
+    const j = await r.json(); let list = Array.isArray(j.iceServers) ? j.iceServers : j.iceServers ? [j.iceServers] : [];
+    list = list.map(x => ({ ...x, urls: [].concat(x.urls).filter(u => !/:53\b/.test(u)) })).filter(x => x.urls.length);
+    const body = JSON.stringify({ iceServers: list }); TURN_CACHE = { body, exp: Date.now() + 3600e3 };
+    return new Response(body, { headers: H });
+  } catch (e) { return new Response(JSON.stringify({ iceServers: null, err: String(e.message || e) }), { headers: H }); }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -44,6 +60,7 @@ export default {
     if (p === BASE) return Response.redirect(url.origin + BASE + '/' + url.search, 301);
     if (!p.startsWith(BASE + '/')) return fetch(req);                     // restul site-ului mihai.lol rămâne neatins
     if (p.startsWith(BASE + '/api/')) {
+      if (p === BASE + '/api/turn') return turnCreds(env);
       const DB = env.CASINO_DB || env.DB;
       if (!DB) return new Response(JSON.stringify({ err: 'Baza de date D1 nu e legată (binding CASINO_DB)' }), { status: 500, headers: { 'content-type': 'application/json' } });
       if (p === BASE + '/api/health' || (p === BASE + '/api/lb' && url.searchParams.has('x'))) {   // diagnostic simplu, mereu 200
